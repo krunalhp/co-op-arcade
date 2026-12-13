@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Sudoku Duo · Solve together</title>
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <header>
+      <h1>
+        <svg viewBox="0 0 48 48" aria-hidden="true">
+          <g stroke="currentColor" stroke-width="2.7">
+            <rect x="2" y="2" width="20" height="20" rx="6" fill="var(--blue)" />
+            <rect x="26" y="2" width="20" height="20" rx="6" fill="white" />
+            <rect x="2" y="26" width="20" height="20" rx="6" fill="#ffdb62" />
+            <rect x="26" y="26" width="20" height="20" rx="6" fill="var(--coral)" />
+          </g>
+          <circle cx="12" cy="12" r="3.2" fill="white" />
+          <circle cx="36" cy="36" r="3.2" fill="white" /></svg
+        >Sudoku<span>Duo</span>
+      </h1>
+      <nav>
+        <button id="sound" aria-label="Mute sound"></button
+        ><button id="help" aria-label="How to play" title="How to play">
+          <i data-lucide="circle-help"></i></button
+        ><button id="settings" aria-label="Settings" title="Settings"><i data-lucide="settings"></i></button
+        ><button id="new"><i data-lucide="plus"></i>New game</button>
+      </nav>
+    </header>
+    <main>
+      <section id="one" class="side p1"></section>
+      <section class="middle">
+        <div class="status">
+          <button id="level" title="Game setup">
+            <i data-lucide="chart-no-axes-column"></i><span></span>
+          </button>
+          <div class="timer">
+            <i data-lucide="timer"></i><time>00:00</time
+            ><button aria-label="Pause game" id="pause"><i data-lucide="pause"></i></button>
+          </div>
+          <div class="progress">
+            <span id="count"></span>
+            <div><div id="bar"></div></div>
+          </div>
+        </div>
+        <div id="board" aria-label="Shared Sudoku board"></div>
+        <div class="tools">
+          <button id="undo"><i data-lucide="undo-2"></i>Undo</button
+          ><button id="redo"><i data-lucide="redo-2"></i>Redo</button><em></em
+          ><button id="hint"><i data-lucide="lightbulb"></i>Hint</button
+          ><button id="check"><i data-lucide="circle-check"></i>Check</button
+          ><button id="fill"><i data-lucide="wand-sparkles"></i>Auto notes</button>
+        </div>
+      </section>
+      <section id="two" class="side p2"></section>
+    </main>
+    <div id="message" role="status" hidden></div>
+    <dialog aria-labelledby="title"></dialog>
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>

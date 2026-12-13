@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Turf Rush • Local Co-op</title>
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <canvas id="world"></canvas><canvas id="effects"></canvas>
+    <main id="home">
+      <header><i class="checker"></i> 2 Player Local Co-op</header>
+      <div class="menu">
+        <h1 aria-label="Turf Rush"><span>TURF</span><span>RUSH</span></h1>
+        <button class="primary" id="start">
+          <i data-lucide="play"></i>Start Run<i data-lucide="chevrons-right"></i>
+        </button>
+        <button id="guide"><i data-lucide="gamepad-2"></i>Controls</button>
+      </div>
+      <footer>
+        <div><b>P1</b> Wheelman <span id="driver"></span></div>
+        <div><b>P2</b> Enforcer <span id="rider"></span></div>
+        <small>Press any button to connect a controller</small>
+      </footer>
+    </main>
+    <div id="hud" hidden>
+      <aside>
+        <b id="act"></b><strong id="clock"></strong>
+        <div id="goal"></div>
+      </aside>
+      <div id="loadout"></div>
+      <div id="notice"></div>
+    </div>
+    <nav>
+      <button id="pause" aria-label="Pause" hidden><i data-lucide="pause"></i></button
+      ><button id="sound" aria-label="Mute"><i data-lucide="volume-2"></i></button
+      ><button id="screen" aria-label="Fullscreen"><i data-lucide="maximize"></i></button>
+    </nav>
+    <section id="overlay" hidden><article></article></section>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

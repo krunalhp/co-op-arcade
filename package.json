@@ -1,0 +1,32 @@
+{
+  "name": "turf-rush",
+  "version": "1.0.0",
+  "scripts": {
+    "test": "node --test",
+    "dev": "vite",
+    "build": "vite build",
+    "sudoku": "vite sudoku",
+    "build:arcade": "npm run build && npm run build:sudoku && node arcade/build.js",
+    "build:sudoku": "vite build sudoku --config vite.config.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://ampcode.com/@user_01M9PRJ8KCZH72QJZQ0WGKF7TF/game-dev"
+  },
+  "type": "module",
+  "dependencies": {
+    "@fontsource-variable/fredoka": "^5.3.1",
+    "@fontsource-variable/nunito": "^5.3.1",
+    "@fontsource/anton": "^5.3.1",
+    "@fontsource/barlow": "^5.3.1",
+    "@fontsource/barlow-condensed": "^5.3.1",
+    "lucide": "^1.91.0",
+    "three": "^0.180.0"
+  },
+  "devDependencies": {
+    "prettier": "^3.10.2",
+    "vite": "^8.4.2",
+    "vite-plugin-singlefile": "^2.3.4"
+  },
+  "private": true
+}
