@@ -1,6 +1,6 @@
 # Co-op Arcade
 
-Download `docs/index.html` and open it in a desktop browser. Both games are inside the file. Choose with the D-pad and A, arrow keys and Enter, or a click. Use browser Back to leave a game. Turf Rush requires WebGL 2. If the browser blocks controllers on local files, use HTTPS.
+Download `docs/index.html` and open it in a desktop browser. Three games are inside the file. Choose with the D-pad and A, arrow keys and Enter, or a click. Use browser Back to leave a game. Turf Rush requires WebGL 2. If the browser blocks controllers on local files, use HTTPS.
 
 To update the single-file release, run `npm ci` and `npm run build:arcade` with Node 22.12+ and commit `docs/index.html` with the source. For GitHub Pages, select Settings → Pages → Deploy from a branch → main → /docs and save.
 
@@ -9,6 +9,14 @@ To update the single-file release, run `npm ci` and `npm run build:arcade` with 
 Run `npm ci` and `npm run sudoku` to play on one device. Use `npm run build:sudoku` to create `sudoku/dist/index.html`, which opens offline. The original Turf Rush game below keeps its own commands.
 
 Press a button on each standard controller, then use the D-pad to move and the bumpers to select a digit. A places, B erases, X toggles notes and Y suggests a move. Press Y again to reveal it. Press Start for the team menu, including New game. The question mark shows keyboard and touch controls. Both players share one puzzle, pencil marks, progress and undo history. The browser saves the current game locally.
+
+# Face-Off
+
+Two players face off at air hockey on one screen. Each striker stays in its own half of the rink. Play first to 5, 7 or 10 goals, a timed match of 2, 3 or 5 minutes with overtime if the score is level, or sudden death. Choose a slippery, standard or slow ice surface and switch power-ups on or off before the match or from the pause menu.
+
+Connect two standard controllers, or use W A S D for player 1 and the arrow keys for player 2. Move with the left stick or D-pad. A or Enter chooses in menus, Start or Esc pauses and resumes, and M or the Back button mutes. With power-ups on, an orb appears on centre ice every 10 to 15 seconds. The puck gives it to the player who last touched it: a giant striker, a shrunken rival, a turbo puck, a frozen rival or a shield that stops one shot. Each lasts eight seconds.
+
+Run `npm ci` and `npm run hockey` to play on one device. Use `npm run build:hockey` to create `hockey/dist/index.html`, which opens offline. In `hockey/`, `game.js` is the 240 Hz simulation, `input.js` the controllers and keys, `render.js` the canvas and `audio.js` the synthesised sound.
 
 # Turf Rush
 

@@ -4,6 +4,7 @@ import { pet } from '../sudoku/pets.js'
 const games = {
   sudoku: readFileSync('sudoku/dist/index.html', 'utf8'),
   rush: readFileSync('dist/index.html', 'utf8'),
+  hockey: readFileSync('hockey/dist/index.html', 'utf8'),
 }
 const base64 = (path) => readFileSync(path).toString('base64')
 const html = readFileSync('arcade/index.html', 'utf8')

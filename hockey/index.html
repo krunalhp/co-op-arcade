@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Face-Off · 2P Air Hockey</title>
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <canvas id="rink" aria-label="Air hockey rink"></canvas>
+    <button id="mute" type="button" aria-label="Mute sound">
+      <svg class="on" viewBox="0 0 24 24" aria-hidden="true">
+        <path
+          d="M4 9v6h4l5 4V5L8 9H4zm12.5-1.5a6 6 0 0 1 0 9M19 5a10 10 0 0 1 0 14"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </svg>
+      <svg class="off" viewBox="0 0 24 24" aria-hidden="true">
+        <path
+          d="M4 9v6h4l5 4V5L8 9H4zm12 1 5 5m0-5-5 5"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </svg>
+    </button>
+    <div class="overlay" id="overlay" hidden>
+      <div class="panel" role="dialog" aria-modal="true" aria-labelledby="title">
+        <p class="kicker" id="kicker"></p>
+        <h1 id="title"></h1>
+        <div class="pads" id="pads"></div>
+        <div class="rows" id="rows"></div>
+        <p class="note" id="note"></p>
+        <p class="hint" id="hint"></p>
+      </div>
+    </div>
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>

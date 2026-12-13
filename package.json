@@ -6,8 +6,10 @@
     "dev": "vite",
     "build": "vite build",
     "sudoku": "vite sudoku",
-    "build:arcade": "npm run build && npm run build:sudoku && node arcade/build.js",
-    "build:sudoku": "vite build sudoku --config vite.config.js"
+    "hockey": "vite hockey",
+    "build:arcade": "npm run build && npm run build:sudoku && npm run build:hockey && node arcade/build.js",
+    "build:sudoku": "vite build sudoku --config vite.config.js",
+    "build:hockey": "vite build hockey --config vite.config.js"
   },
   "repository": {
     "type": "git",
