@@ -6,7 +6,13 @@ import './style.css'
 
 const KEYS =
   'D-pad or left stick moves, A confirms and Start or Esc pauses. Keyboard: W A S D and arrow keys, Enter and Esc.'
-const SURFACES = ['Super slippery', 'Standard ice', 'High friction']
+// Settings that change the match being played at once. The rest start with the next game.
+const LIVE = ['speed', 'friction', 'powerups', 'spinner']
+const percent = (value) => `${Math.round(value * 100)}%`
+const ON_OFF = [
+  [true, 'On'],
+  [false, 'Off'],
+]
 
 const canvas = document.getElementById('rink')
 const overlay = document.getElementById('overlay')
@@ -20,11 +26,22 @@ const stage = createStage(canvas, matchMedia('(prefers-reduced-motion: reduce)')
 
 // ---- Settings and menus ----
 
-const DEFAULTS = { mode: 'goals', target: 5, minutes: 3, ice: 1, powerups: true, sound: true }
+const DEFAULTS = {
+  mode: 'goals',
+  target: 5,
+  minutes: 3,
+  speed: 1,
+  friction: 0.4,
+  powerups: true,
+  spinner: false,
+  sound: true,
+}
 const STORE = 'faceoff-settings'
 function loadSettings() {
   try {
-    return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(STORE)) }
+    const { ice, ...saved } = JSON.parse(localStorage.getItem(STORE)) || {}
+    // Friction used to be one of three ice surfaces. A saved choice keeps its feel.
+    return { ...DEFAULTS, friction: [0.1, 0.4, 0.9][ice] ?? DEFAULTS.friction, ...saved }
   } catch {
     return { ...DEFAULTS }
   }
@@ -37,8 +54,8 @@ function save() {
   }
 }
 function newGame() {
-  const { mode, target, minutes, ice, powerups } = settings
-  return createGame({ mode, target, minutes, ice, powerups })
+  const { sound: _, ...options } = settings
+  return createGame(options)
 }
 
 let settings = loadSettings()
@@ -89,19 +106,10 @@ function menuRows() {
       ],
     })
   table.push(
-    {
-      key: 'ice',
-      label: 'Ice surface',
-      options: SURFACES.map((name, value) => [value, name]),
-    },
-    {
-      key: 'powerups',
-      label: 'Power-ups',
-      options: [
-        [true, 'On'],
-        [false, 'Off'],
-      ],
-    },
+    { key: 'speed', label: 'Striker speed', min: 1, max: 2, step: 0.1 },
+    { key: 'friction', label: 'Ice friction', min: 0, max: 1, step: 0.1 },
+    { key: 'powerups', label: 'Power-ups', options: ON_OFF },
+    { key: 'spinner', label: 'Spinning stick', options: ON_OFF },
   )
   if (screen === 'pause')
     return [
@@ -142,6 +150,12 @@ function build() {
       focus = index
       run()
     }
+    el.onpointerenter = () => {
+      if (screen && focus !== index) {
+        focus = index
+        focusPaint()
+      }
+    }
     if (row.run) {
       const button = document.createElement('button')
       button.type = 'button'
@@ -150,11 +164,36 @@ function build() {
       if (row.primary) button.className = 'primary'
       button.onclick = () => click(row.run)
       el.append(button)
+      return el
+    }
+    const label = document.createElement('span')
+    label.className = 'label'
+    label.textContent = row.label
+    const group = document.createElement('div')
+    el.append(label, group)
+    if (row.step) {
+      group.className = 'slider'
+      const range = document.createElement('input')
+      range.type = 'range'
+      range.tabIndex = -1
+      range.min = row.min
+      range.max = row.max
+      range.step = row.step
+      range.value = settings[row.key]
+      range.setAttribute('aria-label', row.label)
+      const readout = document.createElement('output')
+      readout.textContent = percent(settings[row.key])
+      // Dragging must not rebuild the menu, or the handle would slip from under the pointer.
+      range.oninput = () => {
+        focus = index
+        focusPaint()
+        set(row.key, Number(range.value), false)
+        readout.textContent = percent(settings[row.key])
+      }
+      // Keys belong to the players, so the handle gives them back once it is let go.
+      range.onchange = () => range.blur()
+      group.append(range, readout)
     } else {
-      const label = document.createElement('span')
-      label.className = 'label'
-      label.textContent = row.label
-      const group = document.createElement('div')
       group.className = 'segments'
       for (const [value, text] of row.options) {
         const button = document.createElement('button')
@@ -166,13 +205,6 @@ function build() {
         button.onclick = () => click(() => set(row.key, value))
         group.append(button)
       }
-      el.append(label, group)
-    }
-    el.onpointerenter = () => {
-      if (screen && focus !== index) {
-        focus = index
-        focusPaint()
-      }
     }
     return el
   })
@@ -182,22 +214,31 @@ function build() {
 }
 function focusPaint() {
   items.forEach((el, index) => el.classList.toggle('focus', index === focus))
+  // A short window scrolls the panel, so the chosen row is brought into view.
+  items[focus]?.scrollIntoView({ block: 'nearest' })
 }
 
-function set(key, value) {
+function set(key, value, rebuild = true) {
   if (settings[key] === value) return
   settings[key] = value
   save()
-  // The ice and the power-ups change straight away. Match rules start with the next game.
-  if (key === 'ice' || key === 'powerups') {
+  if (LIVE.includes(key)) {
     game.options[key] = value
     if (key === 'powerups') clearPowers(game)
   }
-  build()
+  if (rebuild) build()
   sound.play('move')
 }
-function change(row, step) {
+// Left and right stop at the ends of a slider. Confirm steps up and starts again from the low end.
+function change(row, step, wrap = false) {
   if (!row?.key) return
+  if (row.step) {
+    const count = Math.round((row.max - row.min) / row.step)
+    const at = Math.round((settings[row.key] - row.min) / row.step) + step
+    const next = wrap ? (at + count + 1) % (count + 1) : Math.max(0, Math.min(count, at))
+    // Rounding keeps a tenth a tenth after many steps.
+    return set(row.key, Number((row.min + next * row.step).toFixed(2)))
+  }
   const values = row.options.map(([value]) => value)
   const at = Math.max(0, values.indexOf(settings[row.key]))
   set(row.key, values[(at + step + values.length) % values.length])
@@ -252,7 +293,7 @@ function steer(menu) {
   if (menu.confirm) {
     const row = list[focus]
     if (row.run) row.run()
-    else change(row, 1)
+    else change(row, 1, true)
   }
   if (menu.back && screen === 'pause') resume()
   if (menu.pause) (screen === 'pause' ? resume : start)()
@@ -294,7 +335,7 @@ mute.onclick = () => {
 function react(e) {
   const strength = e.speed / RULES.maxPuck
   if (e.type === 'hit') sound.play('hit', strength)
-  else if (e.type === 'wall') sound.play('wall', strength)
+  else if (e.type === 'wall' || e.type === 'stick') sound.play('wall', strength)
   else if (
     ['post', 'block', 'goal', 'pickup', 'turbo', 'expire', 'count', 'go', 'overtime', 'over'].includes(e.type)
   )

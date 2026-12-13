@@ -88,21 +88,44 @@ test('a moving striker hands its momentum to the puck for a power shot', () => {
   assert.ok(speed(p) < RULES.speed * 0.2, `pinned puck speed ${speed(p)}`)
 })
 
-test('the ice setting changes how long the puck glides', () => {
+test('the friction setting changes how long the puck glides, down to no friction at all', () => {
   // A slow puck crossing open ice meets neither a board nor a striker, so only ice slows it.
-  const glide = (ice) => {
-    const s = started({ ice })
+  const glide = (friction) => {
+    const s = started({ friction })
     Object.assign(s.puck, { x: RINK.cx, y: RINK.cy, vx: 600, vy: 0 })
     advance(s, still, 0.5)
     return speed(s.puck)
   }
-  const glides = RULES.ice.map((_, i) => glide(i))
-  assert.deepEqual(
-    glides.map((v, i) => Math.abs(v - 600 * Math.exp(-RULES.ice[i] * 0.5)) < 1),
-    [true, true, true],
-    glides.map((v) => v.toFixed(1)).join(', '),
-  )
-  assert.ok(glides[0] > glides[1] && glides[1] > glides[2])
+  // Full friction takes 0.8 of the puck's speed each second, compounding.
+  const expected = { 0: 600, 0.4: 600 * Math.exp(-0.16), 1: 600 * Math.exp(-0.4) }
+  for (const [friction, want] of Object.entries(expected)) {
+    const got = glide(Number(friction))
+    assert.ok(Math.abs(got - want) < 1, `friction ${friction}: ${got.toFixed(1)}, not ${want.toFixed(1)}`)
+  }
+  // Standard ice is the default.
+  const s = started()
+  assert.equal(s.options.friction, 0.4)
+})
+
+test('the striker speed setting scales how fast both strikers move', () => {
+  const travel = (speed) => {
+    const s = started({ speed })
+    const from = s.strikers.map((t) => t.x)
+    advance(
+      s,
+      [
+        { x: 1, y: 0 },
+        { x: -1, y: 0 },
+      ],
+      0.25,
+    )
+    return s.strikers.map((t, i) => Math.abs(t.x - from[i]))
+  }
+  const normal = travel(1),
+    fast = travel(1.5)
+  assert.ok(normal[0] > 100 && normal[0] < RULES.speed * 0.25, `normal striker moved ${normal[0]}`)
+  for (const i of [0, 1])
+    assert.ok(Math.abs(fast[i] / normal[i] - 1.5) < 0.01, `ratio ${fast[i] / normal[i]}`)
 })
 
 test('each striker stays in its own half and inside the rounded corners', () => {
@@ -174,8 +197,10 @@ test('boards bounce the puck back and never let it through a corner', () => {
   }
 })
 
-test('a goal counts for the other player, then play restarts at centre ice', () => {
+test('a goal counts for the other player, then the puck waits in the half of whoever conceded', () => {
   const s = started()
+  // The match opens at centre ice.
+  assert.deepEqual([s.puck.x, s.puck.y], [RINK.cx, RINK.cy])
   Object.assign(s.puck, { x: RINK.right - 30, y: RINK.cy, vx: 1500, vy: 0 })
   const events = advance(s, still, 0.5)
   assert.ok(events.some((e) => e.type === 'goal' && e.player === 0 && e.x === RINK.right))
@@ -186,7 +211,61 @@ test('a goal counts for the other player, then play restarts at centre ice', () 
   advance(s, still, 3)
   assert.equal(s.phase, 'play')
   assert.deepEqual(s.score, [1, 0])
-  assert.equal(s.puck.x, RINK.cx)
+  // Player 2 conceded and defends the right goal, so the puck is theirs to play, at rest
+  // between the centre line and their striker.
+  assert.deepEqual([s.puck.x, s.puck.y, speed(s.puck)], [RINK.cx + 230, RINK.cy, 0])
+  assert.ok(s.puck.x < s.strikers[1].x - 100)
+  // Then player 2 scores in the left goal and the puck goes to player 1's half.
+  Object.assign(s.puck, { x: RINK.left + 30, y: RINK.cy, vx: -1500, vy: 0 })
+  advance(s, still, 5)
+  assert.deepEqual(s.score, [1, 1])
+  assert.deepEqual([s.phase, s.puck.x, s.puck.y], ['play', RINK.cx - 230, RINK.cy])
+})
+
+test('the spinning stick rides up and down the centre line and bats the puck away', () => {
+  const spun = (options) => {
+    const s = started({ friction: 0, spinner: true, ...options })
+    // Play has just begun: the stick lies level at the bottom of its run, 230 below centre ice,
+    // turning clockwise. Its right half swings down and its left half swings up.
+    s.elapsed = 0
+    return s
+  }
+  const drop = (x) => {
+    const s = spun()
+    // The puck falls onto the stick from just above, 60 to one side of the hub.
+    Object.assign(s.puck, { x: RINK.cx + x, y: RINK.cy + 230 - 9 - 18 - 3, vx: 0, vy: 600 })
+    const events = advance(s, still, 0.05)
+    assert.ok(
+      events.some((e) => e.type === 'stick'),
+      `no stick event at ${x}`,
+    )
+    return s.puck.vy
+  }
+  // The stick's surface moves at 3.2 x 60 = 192, away from the puck on the right and into it
+  // on the left, and the puck leaves with 0.92 of the closing speed on top of the surface's.
+  const right = drop(60),
+    left = drop(-60)
+  assert.ok(Math.abs(right - (192 - 0.92 * (600 - 192))) < 25, `right half sent it off at ${right}`)
+  assert.ok(Math.abs(left - (-192 - 0.92 * (600 + 192))) < 25, `left half sent it off at ${left}`)
+
+  // The fastest shot there is cannot pass through it.
+  const fast = spun()
+  Object.assign(fast.puck, { x: RINK.cx + 40, y: RINK.cy, vx: 0, vy: 4800 })
+  advance(fast, still, 0.1)
+  assert.ok(fast.puck.vy < 0 && fast.puck.y < RINK.cy + 230, `fast puck at ${fast.puck.y}`)
+  assert.ok(speed(fast.puck) <= RULES.maxPuck + 1e-6)
+
+  // A puck left at centre ice is swept off the line as the stick climbs past, a quarter of the
+  // way through its seven-second trip. Without the stick it stays put.
+  for (const spinner of [true, false]) {
+    const s = spun({ spinner, friction: 1 })
+    Object.assign(s.puck, { x: RINK.cx, y: RINK.cy, vx: 0, vy: 0 })
+    advance(s, still, 1)
+    assert.deepEqual([s.puck.x, s.puck.y], [RINK.cx, RINK.cy], 'the stick arrived early')
+    advance(s, still, 1.5)
+    assert.equal(s.puck.x !== RINK.cx || s.puck.y !== RINK.cy, spinner)
+    assert.ok(inside(s.puck))
+  }
 })
 
 test('the three game modes end a match by goals, by time with overtime, or at once', () => {
@@ -379,7 +458,7 @@ test('a frame between two ticks can be drawn part-way between them', () => {
   // After a goal the pieces stand on their marks, not part-way back from the net.
   Object.assign(s.puck, { x: RINK.right - 30, y: RINK.cy, vx: 1500, vy: 0 })
   while (s.phase !== 'countdown') forward(s, still, 1 / 144)
-  assert.deepEqual([s.puck.px, s.puck.py], [RINK.cx, RINK.cy])
+  assert.deepEqual([s.puck.px, s.puck.py], [RINK.cx + 230, RINK.cy])
   assert.deepEqual(
     s.strikers.map((t) => t.px),
     s.strikers.map((t) => t.x),

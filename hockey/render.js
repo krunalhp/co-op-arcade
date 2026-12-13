@@ -1,4 +1,4 @@
-import { POWERS, RINK, RULES, between, holder } from './game.js'
+import { POWERS, RINK, RULES, between, holder, stick } from './game.js'
 
 const { cx, cy, goalHalf, depth } = RINK
 const TAU = Math.PI * 2
@@ -25,6 +25,7 @@ const NAMES = {
   freeze: 'Ice freeze',
   barrier: 'Goal barrier',
 }
+const STICK = { body: '#1d2a3a', accent: '#ffd23f' }
 // How long a tail lasts behind the puck and behind a striker, in seconds.
 const PUCK_TAIL = 0.11
 const STRIKER_TAIL = 0.08
@@ -105,10 +106,12 @@ export function createStage(canvas, calm) {
         if (force > 0.6) ring(e.x, e.y, 12, 150, 0.28, TEAM[e.player].color, 3)
         break
       }
-      case 'wall': {
+      case 'wall':
+      case 'stick': {
         const away = Math.atan2(game.puck.vy, game.puck.vx)
         const count = calm ? 2 : 3 + Math.round((e.speed / RULES.maxPuck) * 7)
-        spark(e.x, e.y, away, 1.7, count, 220 + e.speed * 0.1, '#ffffff', 2)
+        const color = e.type === 'stick' ? STICK.accent : '#ffffff'
+        spark(e.x, e.y, away, 1.7, count, 220 + e.speed * 0.1, color, 2)
         break
       }
       case 'post':
@@ -267,6 +270,7 @@ export function createStage(canvas, calm) {
     const [puck, ...strikers] = place(game)
     strikers.forEach((at, i) => drawStriker(i, at, game))
     drawPuck(puck, game)
+    drawStick(game)
     drawEffects()
     // The scoreboard stays still while the rink shakes.
     ctx.setTransform(dpr * scale, 0, 0, dpr * scale, dpr * ox, dpr * oy)
@@ -352,7 +356,7 @@ export function createStage(canvas, calm) {
       c.stroke()
     }
 
-    // Centre line, face-off circle and dots.
+    // Centre line, face-off circle and dot.
     c.fillStyle = '#e2473c'
     c.fillRect(cx - 4, y, 8, height)
     c.strokeStyle = c.fillStyle = '#2f6fd0'
@@ -363,12 +367,6 @@ export function createStage(canvas, calm) {
     c.beginPath()
     c.arc(cx, cy, 9, 0, TAU)
     c.fill()
-    for (const across of [-1, 1])
-      for (const down of [-1, 1]) {
-        c.beginPath()
-        c.arc(cx + across * 430, cy + down * 205, 7, 0, TAU)
-        c.fill()
-      }
     // Each goal wears its defender's colour in a crease.
     for (const side of [0, 1]) {
       c.beginPath()
@@ -633,7 +631,7 @@ export function createStage(canvas, calm) {
 
   function drawPuck(at, game) {
     const puck = game.puck
-    // The puck lands oversized on the face-off dot and settles to size.
+    // The puck lands oversized on its face-off spot and settles to size.
     const settle = glide ? (1 - glide.age / 0.45) ** 2 : 0
     const squash = calm ? 0 : puck.squash * 0.3
     const pop = 1 + 0.5 * settle
@@ -672,6 +670,45 @@ export function createStage(canvas, calm) {
       ctx.fill()
       ctx.globalCompositeOperation = 'source-over'
     }
+  }
+
+  // The spinning stick turns above the ice, so the strikers pass beneath it. Like them it is
+  // drawn part-way between two ticks.
+  function drawStick(game) {
+    if (!game.options.spinner) return
+    const { half, r } = RULES.stick
+    const at = stick(game, game.before + (game.elapsed - game.before) * between(game))
+    const bar = () => round(ctx, -half - r, -r, (half + r) * 2, r * 2, r)
+    ctx.save()
+    ctx.translate(at.x + 3, at.y + 8)
+    ctx.rotate(at.angle)
+    bar()
+    ctx.fillStyle = 'rgba(20, 40, 70, 0.26)'
+    ctx.fill()
+    ctx.restore()
+    ctx.save()
+    ctx.translate(at.x, at.y)
+    ctx.rotate(at.angle)
+    bar()
+    ctx.fillStyle = STICK.body
+    ctx.fill()
+    // A bright band near each end makes the turn easy to follow.
+    ctx.fillStyle = STICK.accent
+    for (const end of [-1, 1]) ctx.fillRect(end * (half - 16) - 9, -r, 18, r * 2)
+    bar()
+    ctx.lineWidth = 2.5
+    ctx.strokeStyle = '#ffffff'
+    ctx.stroke()
+    ctx.beginPath()
+    ctx.arc(0, 0, r + 3, 0, TAU)
+    ctx.fillStyle = STICK.body
+    ctx.fill()
+    ctx.stroke()
+    ctx.beginPath()
+    ctx.arc(0, 0, 4.5, 0, TAU)
+    ctx.fillStyle = STICK.accent
+    ctx.fill()
+    ctx.restore()
   }
 
   function drawEffects() {

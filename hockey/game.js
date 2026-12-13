@@ -20,8 +20,13 @@ export const RULES = {
   turboMax: 4800,
   restitution: 0.92,
   wallBounce: 0.86,
-  // Puck damping per second: Super Slippery, Standard Ice, High Friction.
-  ice: [0.1, 0.32, 0.75],
+  // Puck damping per second at full friction. The friction option scales it from 0 to 1.
+  friction: 0.8,
+  // The spinning stick: half its length, half its width, radians per second, how far its
+  // hub travels either side of centre ice, and how many seconds one trip there and back takes.
+  stick: { half: 90, r: 9, spin: 3.2, travel: 230, period: 7 },
+  // How far from the centre line the puck waits for the player who just conceded.
+  serve: 230,
   duration: 8,
   giant: 1.4,
   shrink: 0.7,
@@ -75,6 +80,7 @@ export function clearPowers(s) {
 
 // Remembers where the puck and strikers stand, so a screen can draw them between two ticks.
 function mark(s) {
+  s.before = s.elapsed
   s.puck.px = s.puck.x
   s.puck.py = s.puck.y
   for (const t of s.strikers) {
@@ -86,9 +92,23 @@ function mark(s) {
 // How far the current frame sits between the last tick and the next, from 0 to 1.
 export const between = (s) => clamp(s.acc / TICK, 0, 1)
 
+// Where the spinning stick is after `t` seconds of play. Its hub rides the centre line, from
+// the bottom of its run to the top and back, while the stick turns about it.
+export function stick(s, t = s.elapsed) {
+  const { spin, travel, period } = RULES.stick,
+    phase = (t / period) * Math.PI * 2
+  return {
+    x: cx,
+    y: cy + travel * Math.cos(phase),
+    vy: ((-travel * Math.PI * 2) / period) * Math.sin(phase),
+    angle: t * spin,
+  }
+}
+
+// A match opens at centre ice. After a goal the puck waits in the half of the player who conceded.
 function faceOff(s) {
   const p = s.puck
-  p.x = cx
+  p.x = s.serve === null ? cx : cx + (s.serve ? RULES.serve : -RULES.serve)
   p.y = cy
   p.vx = p.vy = p.squash = p.fire = 0
   p.fireBy = null
@@ -111,8 +131,20 @@ function faceOff(s) {
 
 export function createGame(options = {}) {
   const s = {
-    options: { mode: 'goals', target: 5, minutes: 3, ice: 1, powerups: true, ...options },
+    // `speed` multiplies how fast the strikers move, and `friction` runs from 0 (none) to 1.
+    options: {
+      mode: 'goals',
+      target: 5,
+      minutes: 3,
+      speed: 1,
+      friction: 0.4,
+      powerups: true,
+      spinner: false,
+      ...options,
+    },
     score: [0, 0],
+    // The player the puck is served to: nobody at the opening face-off.
+    serve: null,
     phase: 'countdown',
     overtime: false,
     winner: null,
@@ -152,7 +184,7 @@ function move(s, input) {
       x /= m
       y /= m
     }
-    const speed = RULES.speed * (s.effects[i].freeze > 0 ? RULES.frozen : 1),
+    const speed = RULES.speed * s.options.speed * (s.effects[i].freeze > 0 ? RULES.frozen : 1),
       k = Math.min(1, TICK * 22),
       px = t.x,
       py = t.y
@@ -233,6 +265,41 @@ function strike(s, ev) {
     }
     ev.push({ type: 'hit', speed: out, x: p.x - nx * p.r, y: p.y - ny * p.r, player: i })
   }
+}
+
+// The spinning stick is a moving wall as well: the puck bounces off the part it touches,
+// and takes that part's speed with it.
+function deflect(s, ev) {
+  const p = s.puck,
+    k = stick(s),
+    { half, r, spin } = RULES.stick,
+    ux = Math.cos(k.angle),
+    uy = Math.sin(k.angle),
+    // The nearest point to the puck on the stick's centre line.
+    along = clamp((p.x - k.x) * ux + (p.y - k.y) * uy, -half, half),
+    qx = k.x + ux * along,
+    qy = k.y + uy * along,
+    dx = p.x - qx,
+    dy = p.y - qy,
+    d = Math.hypot(dx, dy),
+    reach = r + p.r
+  if (d >= reach) return
+  const nx = d > 1e-3 ? dx / d : -uy,
+    ny = d > 1e-3 ? dy / d : ux
+  p.x = qx + nx * reach
+  p.y = qy + ny * reach
+  // That point rides up or down with the hub and swings around it.
+  const vn = (p.vx + spin * (qy - k.y)) * nx + (p.vy - k.vy - spin * (qx - k.x)) * ny
+  if (vn >= 0) return
+  p.vx -= (1 + RULES.restitution) * vn * nx
+  p.vy -= (1 + RULES.restitution) * vn * ny
+  const speed = Math.hypot(p.vx, p.vy),
+    cap = p.fire > 0 ? RULES.turboMax : RULES.maxPuck
+  if (speed > cap) {
+    p.vx *= cap / speed
+    p.vy *= cap / speed
+  }
+  if (-vn > 40) ev.push({ type: 'stick', speed: -vn, x: qx + nx * r, y: qy + ny * r })
 }
 
 // Boards, posts and goal shields. The pocket behind each mouth catches the puck.
@@ -330,6 +397,7 @@ function goal(s, scorer, ev) {
   s.phase = 'goal'
   s.phaseTime = 0
   s.shake = 1
+  s.serve = 1 - scorer
   s.pending =
     s.options.mode === 'sudden' ||
     s.overtime ||
@@ -341,7 +409,7 @@ function goal(s, scorer, ev) {
 
 function play(s, ev) {
   const p = s.puck,
-    f = Math.exp(-RULES.ice[s.options.ice] * TICK)
+    f = Math.exp(-RULES.friction * s.options.friction * TICK)
   p.vx *= f
   p.vy *= f
   if (Math.hypot(p.vx, p.vy) < 6) p.vx = p.vy = 0
@@ -350,6 +418,7 @@ function play(s, ev) {
   p.fire = Math.max(0, p.fire - TICK)
   p.squash = Math.max(0, p.squash - TICK * 4)
   strike(s, ev)
+  if (s.options.spinner) deflect(s, ev)
   walls(s, ev)
   if (p.x < RINK.left || p.x > RINK.right) {
     // The puck's centre crossed a goal line inside the mouth.
@@ -402,16 +471,16 @@ export function step(s, input = REST) {
   move(s, input)
   if (s.phase === 'play') play(s, ev)
   else if (s.phase === 'countdown') {
-    // The puck waits on the face-off dot and nudges away any striker that crowds it.
+    // The puck waits on its spot and nudges away any striker that crowds it.
     const p = s.puck
     for (const [i, t] of s.strikers.entries()) {
       const need = t.r + p.r + 2,
-        dx = t.x - cx || (i ? 1 : -1),
-        dy = t.y - cy,
+        dx = t.x - p.x || (i ? 1 : -1),
+        dy = t.y - p.y,
         d = Math.hypot(dx, dy)
       if (d < need) {
-        t.x = cx + (dx / d) * need
-        t.y = cy + (dy / d) * need
+        t.x = p.x + (dx / d) * need
+        t.y = p.y + (dy / d) * need
         const w = wall(t.x, t.y, t.r)
         if (w.d < 0) {
           t.x -= w.nx * w.d

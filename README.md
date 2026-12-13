@@ -12,7 +12,7 @@ Press a button on each standard controller, then use the D-pad to move and the b
 
 # Face-Off
 
-Two players face off at air hockey on one screen. Each striker stays in its own half of the rink. Play first to 5, 7 or 10 goals, a timed match of 2, 3 or 5 minutes with overtime if the score is level, or sudden death. Choose a slippery, standard or slow ice surface and switch power-ups on or off before the match or from the pause menu.
+Two players face off at air hockey on one screen. Each striker stays in its own half of the rink. Play first to 5, 7 or 10 goals, a timed match of 2, 3 or 5 minutes with overtime if the score is level, or sudden death. After a goal the puck waits in the half of the player who conceded. Before the match or from the pause menu, set striker speed from 100% to 200% and ice friction from 0% to 100% with sliders, switch power-ups on or off, and add a spinning stick that travels up and down the centre line and bats the puck away.
 
 Connect two standard controllers, or use W A S D for player 1 and the arrow keys for player 2. Move with the left stick or D-pad. A or Enter chooses in menus, Start or Esc pauses and resumes, and M or the Back button mutes. With power-ups on, an orb appears on centre ice every 10 to 15 seconds. The puck gives it to the player who last touched it: a giant striker, a shrunken rival, a turbo puck, a frozen rival or a shield that stops one shot. Each lasts eight seconds.
 
