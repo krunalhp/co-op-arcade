@@ -1,4 +1,4 @@
-import { POWERS, RINK, RULES, holder } from './game.js'
+import { POWERS, RINK, RULES, between, holder } from './game.js'
 
 const { cx, cy, goalHalf, depth } = RINK
 const TAU = Math.PI * 2
@@ -25,7 +25,15 @@ const NAMES = {
   freeze: 'Ice freeze',
   barrier: 'Goal barrier',
 }
+// How long a tail lasts behind the puck and behind a striker, in seconds.
+const PUCK_TAIL = 0.11
+const STRIKER_TAIL = 0.08
 const clamp = (value, low = 0, high = 1) => Math.min(high, Math.max(low, value))
+// Rises smoothly from 0 at `low` to 1 at `high`, with no sudden start or stop.
+const ramp = (value, low, high) => {
+  const t = clamp((value - low) / (high - low))
+  return t * t * (3 - 2 * t)
+}
 // Colours arrive as hex. Tint turns one into red, green and blue for use at any transparency.
 const tint = (hex) => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16)).join(',')
 const shade = (hex, alpha) => `rgba(${tint(hex)}, ${alpha})`
@@ -173,17 +181,22 @@ export function createStage(canvas, calm) {
       Math.hypot(game.strikers[1].ax, game.strikers[1].ay),
     ]
     at.forEach((spot, i) => {
-      trails[i].push({ x: spot.x, y: spot.y, speed: speed[i], age: 0 })
-      const span = i ? 0.08 : 0.11
+      const span = i ? STRIKER_TAIL : PUCK_TAIL
       for (const p of trails[i]) p.age += pace
+      trails[i].push({ x: spot.x, y: spot.y, speed: speed[i], age: 0 })
       for (let n = trails[i].length - 1; n >= 0; n--) if (trails[i][n].age > span) trails[i].splice(n, 1)
     })
   }
 
-  // Where the puck and the strikers are drawn. After a goal they slide to their marks
-  // instead of jumping there.
+  // Where the puck and the strikers are drawn. The simulation moves in 240 Hz ticks, so a
+  // frame that falls between two ticks shows the pieces part-way between them. After a goal
+  // they slide to their marks instead of jumping there.
   function place(game) {
-    const out = [game.puck, ...game.strikers].map((o) => ({ x: o.x, y: o.y }))
+    const blend = between(game)
+    const out = [game.puck, ...game.strikers].map((o) => ({
+      x: o.px + (o.x - o.px) * blend,
+      y: o.py + (o.y - o.py) * blend,
+    }))
     if (glide) {
       const left = 1 - glide.age / 0.45
       out.forEach((at, i) => {
@@ -504,26 +517,45 @@ export function createStage(canvas, calm) {
   // Fast movement leaves a tail behind the puck and the strikers.
   function drawTrails(game) {
     const [puck, ...strikers] = place(game)
-    ctx.lineCap = 'round'
     ;[puck, ...strikers].forEach((at, i) => {
       const trail = trails[i]
       if (trail.length < 2) return
-      const latest = trail[trail.length - 1]
-      const strength = i ? clamp((latest.speed - 260) / 460) : clamp((latest.speed - 320) / 1700)
-      if (strength <= 0.01) return
+      const span = i ? STRIKER_TAIL : PUCK_TAIL
       const fire = !i && game.puck.fire > 0
-      if (fire) ctx.globalCompositeOperation = 'lighter'
-      for (let n = 1; n < trail.length; n++) {
-        const k = n / trail.length
-        ctx.beginPath()
-        ctx.moveTo(trail[n - 1].x, trail[n - 1].y)
-        ctx.lineTo(trail[n].x, trail[n].y)
-        ctx.lineWidth = (i ? game.strikers[i - 1].r * 1.3 : 30) * k
-        ctx.strokeStyle = fire
-          ? `rgba(255, ${Math.round(120 + k * 135)}, 30, ${k * k * 0.75})`
-          : shade(i ? TEAM[i - 1].color : '#2d5a8c', k * k * strength * (i ? 0.5 : 0.55))
-        ctx.stroke()
+      const half = (i ? game.strikers[i - 1].r * 1.3 : 30) / 2
+      // The tail's strength follows speed smoothly, so it never pops in or out.
+      const speed = trail[trail.length - 1].speed
+      const strength = fire ? 1 : i ? ramp(speed, 240, 720) : ramp(speed, 280, 1700)
+      const tail = trail[0]
+      if (strength < 0.01 || Math.hypot(at.x - tail.x, at.y - tail.y) < 1) return
+      // The tail is one ribbon, widest at the piece and tapering to a point where it is
+      // oldest. One shape painted once has the same shade at every refresh rate.
+      const points = [...trail.slice(0, -1), { x: at.x, y: at.y, age: 0 }]
+      const left = []
+      const right = []
+      for (const [n, p] of points.entries()) {
+        const a = points[Math.max(0, n - 1)]
+        const b = points[Math.min(points.length - 1, n + 1)]
+        const length = Math.hypot(b.x - a.x, b.y - a.y) || 1
+        const w = half * clamp(1 - p.age / span)
+        const nx = (-(b.y - a.y) / length) * w
+        const ny = ((b.x - a.x) / length) * w
+        left.push([p.x + nx, p.y + ny])
+        right.push([p.x - nx, p.y - ny])
       }
+      ctx.beginPath()
+      for (const [x, y] of [...left, ...right.reverse()]) ctx.lineTo(x, y)
+      ctx.closePath()
+      // It fades along its length, from the piece back to its oldest point.
+      const paint = ctx.createLinearGradient(tail.x, tail.y, at.x, at.y)
+      const peak = strength * (fire ? 0.8 : i ? 0.5 : 0.65)
+      const color = fire ? '#ff7a1e' : i ? TEAM[i - 1].color : '#2d5a8c'
+      paint.addColorStop(0, shade(color, 0))
+      paint.addColorStop(0.5, shade(color, peak * 0.25))
+      paint.addColorStop(1, shade(fire ? '#ffd23f' : color, peak))
+      ctx.fillStyle = paint
+      if (fire) ctx.globalCompositeOperation = 'lighter'
+      ctx.fill()
       ctx.globalCompositeOperation = 'source-over'
     })
   }
@@ -611,8 +643,12 @@ export function createStage(canvas, calm) {
     ctx.beginPath()
     ctx.ellipse(2, 6, puck.r * pop, puck.r * 0.88 * pop, 0, 0, TAU)
     ctx.fill()
-    ctx.rotate(Math.atan2(puck.vy, puck.vx))
+    // Only the stretch from a hard hit follows the puck's direction. Its shine stays put,
+    // lit from the upper left like the strikers, so it does not jump when the puck turns.
+    const heading = Math.atan2(puck.vy, puck.vx)
+    ctx.rotate(heading)
     ctx.scale((1 + squash) * pop, (1 - squash * 0.7) * pop)
+    ctx.rotate(-heading)
     const disc = ctx.createRadialGradient(-5, -6, 2, 0, 0, puck.r)
     disc.addColorStop(0, '#55697e')
     disc.addColorStop(1, '#0d1520')

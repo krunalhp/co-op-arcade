@@ -6,6 +6,7 @@ import {
   TICK,
   POWERS,
   advance as forward,
+  between,
   createGame,
   clearPowers,
   holder,
@@ -358,6 +359,31 @@ test('step is one tick and refuses to advance a finished match', () => {
   advance(over, still, 4)
   assert.equal(over.phase, 'over')
   assert.equal(step(over).length, 0)
+})
+
+test('a frame between two ticks can be drawn part-way between them', () => {
+  // A screen draws each piece at its last position plus `between` of its last move. At
+  // 144 Hz a steady puck must then move the same distance every frame, whether the frame
+  // held one tick or two.
+  const s = started()
+  Object.assign(s.puck, { x: 300, y: 250, vx: 480, vy: 0 })
+  const drawn = () => s.puck.px + (s.puck.x - s.puck.px) * between(s)
+  forward(s, still, 1 / 144)
+  let last = drawn()
+  for (let n = 0; n < 40; n++) {
+    forward(s, still, 1 / 144)
+    const at = drawn()
+    assert.ok(Math.abs(at - last - s.puck.vx / 144) < 0.05, `frame ${n} moved ${at - last}`)
+    last = at
+  }
+  // After a goal the pieces stand on their marks, not part-way back from the net.
+  Object.assign(s.puck, { x: RINK.right - 30, y: RINK.cy, vx: 1500, vy: 0 })
+  while (s.phase !== 'countdown') forward(s, still, 1 / 144)
+  assert.deepEqual([s.puck.px, s.puck.py], [RINK.cx, RINK.cy])
+  assert.deepEqual(
+    s.strikers.map((t) => t.px),
+    s.strikers.map((t) => t.x),
+  )
 })
 
 function pad(index, axes = [0, 0], pressed = {}) {

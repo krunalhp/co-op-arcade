@@ -73,6 +73,19 @@ export function clearPowers(s) {
   s.orb = null
 }
 
+// Remembers where the puck and strikers stand, so a screen can draw them between two ticks.
+function mark(s) {
+  s.puck.px = s.puck.x
+  s.puck.py = s.puck.y
+  for (const t of s.strikers) {
+    t.px = t.x
+    t.py = t.y
+  }
+}
+
+// How far the current frame sits between the last tick and the next, from 0 to 1.
+export const between = (s) => clamp(s.acc / TICK, 0, 1)
+
 function faceOff(s) {
   const p = s.puck
   p.x = cx
@@ -92,6 +105,8 @@ function faceOff(s) {
   s.phaseTime = 0
   s.freeze = 0
   s.count = 0
+  // Nothing is drawn part-way to its mark: the pieces are simply there.
+  mark(s)
 }
 
 export function createGame(options = {}) {
@@ -376,6 +391,7 @@ function play(s, ev) {
 // One 240 Hz tick. Events describe everything a screen or speaker might react to.
 export function step(s, input = REST) {
   const ev = []
+  mark(s)
   if (s.phase === 'over') return ev
   if (s.freeze > 0) {
     s.freeze = Math.max(0, s.freeze - TICK)
